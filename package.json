@@ -18,5 +18,14 @@
   "signalk": {
     "appIcon": "./public/icon.svg"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "author": "David Sanner",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/davidsanner/signalk-ble-tracker.git"
+  },
+  "homepage": "https://github.com/davidsanner/signalk-ble-tracker#readme",
+  "bugs": {
+    "url": "https://github.com/davidsanner/signalk-ble-tracker/issues"
+  }
 }
