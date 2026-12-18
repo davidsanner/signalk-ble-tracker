@@ -1,6 +1,6 @@
 {
   "name": "signalk-ble-tracker",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "description": "BLE device discovery, roster management, state logging, and drop-out alerting via the Signal K v2 BLE Manager API",
   "main": "index.js",
   "scripts": {
