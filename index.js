@@ -1,3 +1,4 @@
+const crypto = require('crypto')
 const fs = require('fs')
 const path = require('path')
 const { execFile } = require('child_process')
@@ -235,7 +236,7 @@ module.exports = function (app) {
 
       for (const e of Object.values(roster)) {
         if (e.state !== 'watched') continue
-        if (e.providerFilter && pid && pid !== e.providerFilter) continue
+        if (e.providerFilter && pid !== e.providerFilter) continue
         if (typeof e.minRssi === 'number' && typeof rssi === 'number' && rssi < e.minRssi) continue
         const match =
           (e.mac && mac === e.mac) ||
@@ -404,7 +405,13 @@ module.exports = function (app) {
         if (!mac && !payloadHex) {
           return res.status(400).json({ error: 'Provide mac or payloadHex' })
         }
-        const id = b.id || mac || `payload-${payloadHex.slice(0, 12)}`
+        const hasMinRssi = b.minRssi !== '' && b.minRssi != null
+        const parsedMinRssi = hasMinRssi ? Number(b.minRssi) : null
+        if (hasMinRssi && !Number.isFinite(parsedMinRssi)) {
+          return res.status(400).json({ error: 'minRssi must be a finite number' })
+        }
+        const payloadId = `payload-${crypto.createHash('sha256').update(payloadHex).digest('hex').slice(0, 12)}`
+        const id = b.id || mac || payloadId
         const state = VALID_STATES.has(b.state) ? b.state : 'watched'
         const prev = roster[id] || {}
         const wasWatched = prev.state === 'watched'
@@ -416,7 +423,7 @@ module.exports = function (app) {
           payloadHex,
           state,
           timeoutSec: parsedTimeout > 0 ? parsedTimeout : null,
-          minRssi: b.minRssi === '' || b.minRssi == null ? null : Number(b.minRssi),
+          minRssi: parsedMinRssi,
           providerFilter: String(b.providerFilter ?? prev.providerFilter ?? '').trim(),
           onMissingCmd: String(b.onMissingCmd ?? prev.onMissingCmd ?? '').trim(),
           onReturnCmd: String(b.onReturnCmd ?? prev.onReturnCmd ?? '').trim(),

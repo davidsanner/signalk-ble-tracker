@@ -117,3 +117,102 @@ test('constructor returns valid plugin object and activates with schema defaults
     fs.rmSync(tmpDir, { recursive: true, force: true })
   }
 })
+
+test('avoids payload ID collisions, enforces strict providerFilter, and rejects invalid minRssi', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sk-ble-tracker-'))
+  try {
+    const mock = createMockApp(tmpDir)
+    const plugin = createPlugin(mock.app)
+    plugin.registerWithRouter(mock.router)
+    plugin.start({})
+
+    const first = await callRoute(mock.routes.post.get('/api/tags'), {
+      body: {
+        payloadHex: '4c000215aabbccdd01',
+        name: 'Beacon A',
+        providerFilter: '_localBLE:hci0',
+        state: 'watched'
+      }
+    })
+    const second = await callRoute(mock.routes.post.get('/api/tags'), {
+      body: {
+        payloadHex: '4c000215aabbccdd02',
+        name: 'Beacon B',
+        state: 'watched'
+      }
+    })
+    assert.equal(first.statusCode, 200)
+    assert.equal(second.statusCode, 200)
+    assert.notEqual(first.payload.id, second.payload.id)
+
+    mock.emitAdv({
+      mac: '11:22:33:44:55:66',
+      rssi: -60,
+      manufacturerData: { 76: '4c000215aabbccdd01' }
+    })
+    const afterMissingProvider = await callRoute(mock.routes.get.get('/api/state'))
+    const beaconA = afterMissingProvider.payload.tags.find((t) => t.id === first.payload.id)
+    assert.equal(beaconA.runtime.acquired, false)
+
+    mock.emitAdv({
+      mac: '11:22:33:44:55:66',
+      rssi: -60,
+      providerId: '_localBLE:hci0',
+      manufacturerData: { 76: '4c000215aabbccdd01' }
+    })
+    const afterMatchingProvider = await callRoute(mock.routes.get.get('/api/state'))
+    const beaconAAcquired = afterMatchingProvider.payload.tags.find((t) => t.id === first.payload.id)
+    assert.equal(beaconAAcquired.runtime.acquired, true)
+
+    const badRssi = await callRoute(mock.routes.post.get('/api/tags'), {
+      body: { mac: 'aa:bb:cc:dd:ee:01', minRssi: '-70 dBm', state: 'watched' }
+    })
+    assert.equal(badRssi.statusCode, 400)
+
+    plugin.stop()
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true })
+  }
+})
+
+test('emits signal-lost alert after timeout and clears on return', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 1700000000000 })
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sk-ble-tracker-'))
+  try {
+    const mock = createMockApp(tmpDir)
+    const plugin = createPlugin(mock.app)
+    plugin.registerWithRouter(mock.router)
+    plugin.start({ defaultTimeoutSec: 20, notificationState: 'alert' })
+
+    await callRoute(mock.routes.post.get('/api/tags'), {
+      body: { mac: 'aa:bb:cc:dd:ee:ff', name: 'Crew Fob', state: 'watched' }
+    })
+
+    mock.emitAdv({
+      mac: 'AA:BB:CC:DD:EE:FF',
+      rssi: -62,
+      providerId: '_localBLE:hci0'
+    })
+    assert.equal(mock.messages.length, 0)
+
+    t.mock.timers.tick(20000)
+    t.mock.timers.tick(2000)
+    assert.equal(mock.messages.length, 1)
+    const lost = mock.messages[0].updates[0].values[0]
+    assert.equal(lost.path, 'notifications.bleTracker.aa_bb_cc_dd_ee_ff')
+    assert.equal(lost.value.state, 'alert')
+
+    mock.emitAdv({
+      mac: 'AA:BB:CC:DD:EE:FF',
+      rssi: -60,
+      providerId: '_localBLE:hci0'
+    })
+    assert.equal(mock.messages.length, 2)
+    assert.equal(mock.messages[1].updates[0].values[0].value.state, 'normal')
+
+    plugin.stop()
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true })
+  }
+})
+
