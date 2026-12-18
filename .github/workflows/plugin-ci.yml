@@ -1,0 +1,69 @@
+name: plugin-ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: Linux ${{ matrix.arch }} · Node ${{ matrix.node }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            arch: x64
+            node: 22
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+            node: 26
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+            node: 22
+          - runner: ubuntu-latest
+            arch: x64
+            node: 24
+          - runner: ubuntu-latest
+            arch: x64
+            node: 26
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+            node: 24
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: Install (ignore scripts)
+        run: npm install --ignore-scripts
+
+      - name: Security audit
+        run: npm audit --audit-level=high
+
+      - name: Verify plugin loads and activates with defaults
+        run: |
+          node -e "
+            const plugin = require('.')({
+              selfId: 'ci-vessel',
+              getDataDirPath: () => require('os').tmpdir(),
+              getSelfPath: () => null,
+              handleMessage() {},
+              setPluginStatus() {},
+              setPluginError(msg) { throw new Error(msg) },
+              error() {},
+              bleApi: { onAdvertisement: () => () => {}, getDevices: async () => [] }
+            });
+            if (!plugin || typeof plugin !== 'object' || !plugin.id || typeof plugin.start !== 'function') {
+              throw new Error('Invalid plugin export');
+            }
+            plugin.start({});
+            plugin.stop();
+          "
+
+      - name: Run plugin test suite
+        run: npm test

@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>BLE Tracker</title>
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 1080px; margin: 24px auto; padding: 0 16px; color: #1a1a1a; }
+    h1, h2 { margin-bottom: 8px; }
+    .hdr { display: flex; align-items: center; gap: 12px; }
+    table { width: 100%; border-collapse: collapse; margin-bottom: 24px; font-size: 14px; }
+    th, td { border-bottom: 1px solid #ddd; padding: 8px 6px; text-align: left; vertical-align: top; }
+    button { margin-right: 4px; padding: 4px 8px; cursor: pointer; }
+    button:disabled { opacity: 0.45; cursor: default; }
+    .pill { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px; }
+    .ok { background: #e3f5e8; color: #145a28; }
+    .pending { background: #fef3c7; color: #92400e; font-weight: 600; }
+    .missing { background: #fde8e8; color: #8a1c1c; font-weight: 600; }
+    .muted { background: #eee; color: #555; }
+    .meta { font-size: 12px; color: #555; margin-top: 2px; }
+  </style>
+</head>
+<body>
+  <div class="hdr">
+    <img src="./icon.svg" alt="BLE Tracker icon" width="40" height="40">
+    <h1>BLE Tracker</h1>
+  </div>
+  <p>Track BLE devices, log followed / acquired / signal-lost events with position and time, and alert on signal loss via Signal K BLE Manager.</p>
+
+  <h2>Tracked Devices</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Name</th>
+        <th>Identifier</th>
+        <th>State</th>
+        <th>Status</th>
+        <th>Timeout (s)</th>
+        <th>RSSI / Receiver</th>
+        <th>Last Logged Event</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody id="roster"></tbody>
+  </table>
+
+  <h2>Nearby Unmanaged Devices</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>MAC</th>
+        <th>Name</th>
+        <th>RSSI</th>
+        <th>Last Seen</th>
+        <th>Seen By</th>
+        <th>Sample Payload</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody id="discovered"></tbody>
+  </table>
+
+  <script>
+    const API = '/plugins/signalk-ble-tracker/api'
+
+    function ago(ts) {
+      if (!ts) return 'never'
+      const s = Math.max(0, Math.round((Date.now() - ts) / 1000))
+      return s < 60 ? `${s}s ago` : `${Math.round(s / 60)}m ago`
+    }
+
+    function fmtPos(pos) {
+      if (!pos || typeof pos.latitude !== 'number' || typeof pos.longitude !== 'number') return 'no fix'
+      return `${pos.latitude.toFixed(5)}, ${pos.longitude.toFixed(5)}`
+    }
+
+    async function saveTag(payload) {
+      await fetch(`${API}/tags`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      })
+      refresh()
+    }
+
+    async function clearSaved(id) {
+      await fetch(`${API}/tags/${encodeURIComponent(id)}`, { method: 'DELETE' })
+      refresh()
+    }
+
+    async function clearDiscovered(mac) {
+      await fetch(`${API}/discovered/${encodeURIComponent(mac)}`, { method: 'DELETE' })
+      refresh()
+    }
+
+    function row(cells) {
+      const tr = document.createElement('tr')
+      for (const c of cells) {
+        const td = document.createElement('td')
+        if (c instanceof Node) td.appendChild(c)
+        else td.textContent = c ?? ''
+        tr.appendChild(td)
+      }
+      return tr
+    }
+
+    function btn(label, onClick, disabled = false) {
+      const b = document.createElement('button')
+      b.textContent = label
+      b.disabled = disabled
+      if (!disabled) b.onclick = onClick
+      return b
+    }
+
+    async function refresh() {
+      const res = await fetch(`${API}/state`)
+      const { tags, discovered } = await res.json()
+
+      const rosterBody = document.getElementById('roster')
+      rosterBody.replaceChildren()
+      for (const t of tags) {
+        const status = document.createElement('span')
+        if (t.state !== 'watched') {
+          status.className = 'pill muted'
+          status.textContent = 'paused'
+        } else if (!t.runtime.acquired) {
+          status.className = 'pill pending'
+          status.textContent = 'missing (not yet acquired)'
+        } else if (t.runtime.missing) {
+          status.className = 'pill missing'
+          status.textContent = `SIGNAL LOST (${ago(t.runtime.lastSeen)})`
+        } else {
+          status.className = 'pill ok'
+          status.textContent = `acquired (${ago(t.runtime.lastSeen)})`
+        }
+
+        const lastEv = Array.isArray(t.events) && t.events.length ? t.events[t.events.length - 1] : null
+        const evCell = document.createElement('div')
+        if (lastEv) {
+          evCell.textContent = `${lastEv.event} @ ${new Date(lastEv.time).toLocaleString()}`
+          const meta = document.createElement('div')
+          meta.className = 'meta'
+          meta.textContent = fmtPos(lastEv.position)
+          evCell.appendChild(meta)
+        } else {
+          evCell.textContent = '—'
+        }
+
+        const actions = document.createElement('div')
+        actions.appendChild(btn('Watch', () => saveTag({ ...t, state: 'watched' }), t.state === 'watched'))
+        actions.appendChild(btn('Pause', () => saveTag({ ...t, state: 'paused' }), t.state === 'paused'))
+        actions.appendChild(btn('Rename', () => {
+          const name = prompt('Device name:', t.name)
+          if (name !== null) saveTag({ ...t, name })
+        }))
+        actions.appendChild(btn('Clear', () => clearSaved(t.id)))
+
+        rosterBody.appendChild(row([
+          t.name,
+          t.mac || `hex:${t.payloadHex}`,
+          t.state === 'watched' ? 'watching' : 'paused',
+          status,
+          t.effectiveTimeoutSec ?? t.timeoutSec ?? '—',
+          `${t.runtime.lastRssi ?? '—'} dBm / ${t.runtime.lastProvider || '—'}`,
+          evCell,
+          actions
+        ]))
+      }
+
+      const sortedDisc = [...discovered].sort((a, b) => {
+        const ar = typeof a.rssi === 'number' ? a.rssi : -Infinity
+        const br = typeof b.rssi === 'number' ? b.rssi : -Infinity
+        if (br !== ar) return br - ar
+        return (b.lastSeen || 0) - (a.lastSeen || 0)
+      })
+
+      const discBody = document.getElementById('discovered')
+      discBody.replaceChildren()
+      for (const d of sortedDisc) {
+        const sample = (d.mfgHex || d.svcHex || '').slice(0, 16)
+        const actions = document.createElement('div')
+        actions.appendChild(btn('Watch MAC', () => {
+          const name = prompt('Label for this device:', d.name || d.mac)
+          if (name !== null) saveTag({ mac: d.mac, name, state: 'watched' })
+        }))
+        if (sample) {
+          actions.appendChild(btn('Watch Payload', () => {
+            const name = prompt('Label for rotating-MAC device:', d.name || sample)
+            if (name !== null) saveTag({ payloadHex: sample, name, state: 'watched' })
+          }))
+        }
+        actions.appendChild(btn('Clear', () => clearDiscovered(d.mac)))
+
+        discBody.appendChild(row([
+          d.mac,
+          d.name || '—',
+          d.rssi != null ? `${d.rssi} dBm` : '—',
+          ago(d.lastSeen),
+          (d.seenBy || []).join(', ') || '—',
+          sample || '—',
+          actions
+        ]))
+      }
+    }
+
+    refresh()
+    setInterval(refresh, 3000)
+  </script>
+</body>
+</html>
