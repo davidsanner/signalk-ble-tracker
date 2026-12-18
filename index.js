@@ -109,7 +109,7 @@ module.exports = function (app) {
       time: new Date(timeMs || Date.now()).toISOString(),
       position: posOverride !== undefined ? posOverride : getPosition()
     }
-    entry.events.push(record)
+    entry.events = [...(entry.events || []).filter((x) => x.event !== record.event), record]
     if (entry.events.length > MAX_EVENTS) {
       entry.events = entry.events.slice(-MAX_EVENTS)
     }
