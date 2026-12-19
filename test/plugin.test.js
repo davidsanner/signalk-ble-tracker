@@ -90,6 +90,7 @@ test('constructor returns valid plugin object and activates with schema defaults
     })
     assert.equal(followRes.statusCode, 200)
     assert.equal(followRes.payload.id, 'AA:BB:CC:DD:EE:FF')
+    assert.equal(followRes.payload.mobAlert, true)
     assert.equal(followRes.payload.events.at(-1).event, 'followed')
     assert.deepEqual(followRes.payload.firstWatchedPosition, {
       latitude: 37.8044,
@@ -175,7 +176,7 @@ test('avoids payload ID collisions, enforces strict providerFilter, and rejects 
   }
 })
 
-test('emits signal-lost alert after timeout and clears on return', async (t) => {
+test('emits MOB emergency alert by default and bleTracker alert when MOB is unchecked', async (t) => {
   t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 1700000000000 })
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sk-ble-tracker-'))
   try {
@@ -185,7 +186,7 @@ test('emits signal-lost alert after timeout and clears on return', async (t) => 
     plugin.start({ defaultTimeoutSec: 20, notificationState: 'alert' })
 
     await callRoute(mock.routes.post.get('/api/tags'), {
-      body: { mac: 'aa:bb:cc:dd:ee:ff', name: 'Crew Fob', state: 'watched' }
+      body: { mac: 'aa:bb:cc:dd:ee:ff', name: 'Crew Member', state: 'watched' }
     })
 
     mock.emitAdv({
@@ -198,9 +199,9 @@ test('emits signal-lost alert after timeout and clears on return', async (t) => 
     t.mock.timers.tick(20000)
     t.mock.timers.tick(2000)
     assert.equal(mock.messages.length, 1)
-    const lost = mock.messages[0].updates[0].values[0]
-    assert.equal(lost.path, 'notifications.bleTracker.aa_bb_cc_dd_ee_ff')
-    assert.equal(lost.value.state, 'alert')
+    const mobLost = mock.messages[0].updates[0].values[0]
+    assert.equal(mobLost.path, 'notifications.mob.crew_member')
+    assert.equal(mobLost.value.state, 'emergency')
 
     mock.emitAdv({
       mac: 'AA:BB:CC:DD:EE:FF',
@@ -208,11 +209,22 @@ test('emits signal-lost alert after timeout and clears on return', async (t) => 
       providerId: '_localBLE:hci0'
     })
     assert.equal(mock.messages.length, 2)
+    assert.equal(mock.messages[1].updates[0].values[0].path, 'notifications.mob.crew_member')
     assert.equal(mock.messages[1].updates[0].values[0].value.state, 'normal')
+
+    await callRoute(mock.routes.post.get('/api/tags'), {
+      body: { mac: 'aa:bb:cc:dd:ee:ff', name: 'Crew Member', state: 'watched', mobAlert: false }
+    })
+
+    t.mock.timers.tick(20000)
+    t.mock.timers.tick(2000)
+    assert.equal(mock.messages.length, 3)
+    const nonMobLost = mock.messages[2].updates[0].values[0]
+    assert.equal(nonMobLost.path, 'notifications.bleTracker.aa_bb_cc_dd_ee_ff')
+    assert.equal(nonMobLost.value.state, 'alert')
 
     plugin.stop()
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true })
   }
 })
-

@@ -12,6 +12,7 @@
     th, td { border-bottom: 1px solid #ddd; padding: 8px 6px; text-align: left; vertical-align: top; }
     button { margin-right: 4px; padding: 4px 8px; cursor: pointer; }
     button:disabled { opacity: 0.45; cursor: default; }
+    .mob-toggle { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; font-size: 13px; cursor: pointer; user-select: none; }
     .pill { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px; }
     .ok { background: #e3f5e8; color: #145a28; }
     .pending { background: #fef3c7; color: #92400e; font-weight: 600; }
@@ -154,6 +155,17 @@
           if (name !== null) saveTag({ ...t, name })
         }))
         actions.appendChild(btn('Clear', () => clearSaved(t.id)))
+
+        const mobLabel = document.createElement('label')
+        mobLabel.className = 'mob-toggle'
+        mobLabel.title = 'Send MOB emergency alert on notifications.mob.<name> when signal is lost'
+        const mobCb = document.createElement('input')
+        mobCb.type = 'checkbox'
+        mobCb.checked = t.mobAlert !== false
+        mobCb.onchange = () => saveTag({ ...t, mobAlert: mobCb.checked })
+        mobLabel.appendChild(mobCb)
+        mobLabel.appendChild(document.createTextNode('MOB'))
+        actions.appendChild(mobLabel)
 
         rosterBody.appendChild(row([
           t.name,

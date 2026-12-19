@@ -181,15 +181,24 @@ module.exports = function (app) {
     })
   }
 
-  function emitNotif(e, missing) {
+  function notifPath(e) {
+    const isMob = e.mobAlert !== false
+    return isMob
+      ? `notifications.mob.${slug(e.name || e.id)}`
+      : `notifications.bleTracker.${slug(e.id)}`
+  }
+
+  function emitNotif(e, missing, pathOverride) {
+    const isMob = e.mobAlert !== false
     const cfg = effectiveConfig(e)
-    if (missing && cfg.notificationState === 'none') return
+    const state = isMob ? 'emergency' : cfg.notificationState
+    if (missing && !isMob && state === 'none') return
     const label = e.name || e.mac || e.id
     const val = missing
       ? {
-          state: cfg.notificationState,
-          method: cfg.notificationState === 'normal' ? [] : ['visual', 'sound'],
-          message: `Signal lost: ${label}`
+          state,
+          method: state === 'normal' ? [] : ['visual', 'sound'],
+          message: isMob ? `MOB: Signal lost: ${label}` : `Signal lost: ${label}`
         }
       : {
           state: 'normal',
@@ -201,7 +210,7 @@ module.exports = function (app) {
       updates: [
         {
           timestamp: new Date().toISOString(),
-          values: [{ path: `notifications.bleTracker.${slug(e.id)}`, value: val }]
+          values: [{ path: pathOverride || notifPath(e), value: val }]
         }
       ]
     })
@@ -304,7 +313,7 @@ module.exports = function (app) {
         },
         notificationState: {
           type: 'string',
-          title: 'Notification state on signal loss',
+          title: 'Notification state on signal loss (non-MOB devices; MOB alerts always use emergency)',
           enum: NOTIF_STATES,
           default: 'alert'
         },
@@ -336,7 +345,7 @@ module.exports = function (app) {
               },
               notificationState: {
                 type: 'string',
-                title: 'Notification state on signal loss',
+                title: 'Notification state on signal loss (non-MOB)',
                 enum: NOTIF_STATES,
                 default: 'alert'
               },
@@ -389,6 +398,7 @@ module.exports = function (app) {
         const savedMacs = new Set(Object.values(roster).map((e) => e.mac).filter(Boolean))
         const tags = Object.values(roster).map((e) => ({
           ...e,
+          mobAlert: e.mobAlert !== false,
           effectiveTimeoutSec: effectiveConfig(e).timeoutSec,
           runtime: getRt(e)
         }))
@@ -414,14 +424,17 @@ module.exports = function (app) {
         const id = b.id || mac || payloadId
         const state = VALID_STATES.has(b.state) ? b.state : 'watched'
         const prev = roster[id] || {}
+        const oldPath = prev.id ? notifPath(prev) : null
         const wasWatched = prev.state === 'watched'
         const parsedTimeout = Number(b.timeoutSec ?? prev.timeoutSec)
+        const mobAlert = b.mobAlert === undefined ? (prev.mobAlert ?? true) : Boolean(b.mobAlert)
         const entry = {
           id,
           name: String(b.name ?? prev.name ?? id).trim(),
           mac,
           payloadHex,
           state,
+          mobAlert,
           timeoutSec: parsedTimeout > 0 ? parsedTimeout : null,
           minRssi: parsedMinRssi,
           providerFilter: String(b.providerFilter ?? prev.providerFilter ?? '').trim(),
@@ -435,12 +448,16 @@ module.exports = function (app) {
         roster[id] = entry
 
         const rt = getRt(entry)
+        const newPath = notifPath(entry)
         if (state === 'watched' && !wasWatched) {
           recordEvent(entry, 'followed')
         }
         if (state !== 'watched' && rt.missing) {
           rt.missing = false
-          emitNotif(entry, false)
+          emitNotif(entry, false, oldPath || newPath)
+        } else if (rt.missing && oldPath && oldPath !== newPath) {
+          emitNotif(prev, false, oldPath)
+          emitNotif(entry, true, newPath)
         }
         saveRoster()
         res.json(entry)

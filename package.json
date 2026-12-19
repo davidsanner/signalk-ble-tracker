@@ -16,7 +16,11 @@
     "signalk-category-hardware"
   ],
   "signalk": {
-    "appIcon": "./public/icon.svg"
+    "appIcon": "icon.svg",
+    "recommends": [
+      "signalk-notification-player",
+      "node-red"
+    ]
   },
   "license": "MIT",
   "author": "David Sanner",

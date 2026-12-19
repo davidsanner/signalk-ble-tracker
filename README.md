@@ -1,6 +1,6 @@
 # signalk-ble-tracker
 
-Signal K consumer plugin and webapp for discovering Bluetooth Low Energy (BLE) devices, managing a tracked roster, logging connection state transitions with vessel position, and raising notifications or running commands when a tracked device loses signal.
+Signal K consumer plugin and webapp for discovering Bluetooth Low Energy (BLE) devices, managing a tracked roster, logging connection state transitions with vessel position, and raising Man Overboard (`MOB`) emergency alerts, general Signal K notifications, or executable hooks when a tracked device loses signal.
 
 Uses the Signal K v2 BLE Manager API (`app.bleApi.onAdvertisement` and `app.bleApi.getDevices`) with zero external dependencies and no direct BlueZ adapter access.
 
@@ -18,7 +18,7 @@ Uses the Signal K v2 BLE Manager API (`app.bleApi.onAdvertisement` and `app.bleA
 - Tracks devices by static MAC address (`Watch MAC`) or by advertisement manufacturer/service payload hex (`Watch Payload`) for rotating-MAC devices.
 - Pre-acquisition startup handling: watched devices start in `missing (not yet acquired)` state and do not alert until heard at least once.
 - Logs state transition events (`followed`, `acquired`, and `signal-lost`) with ISO timestamps and `navigation.position` (up to the last 50 events per device) to `roster.json` only on state/config changes, plus `firstWatchedPosition` and graceful-shutdown `lastShutdownPosition`.
-- Emits Signal K notifications at `notifications.bleTracker.<id>` with configurable severity (`none`, `normal`, `warn`, `alert`, `alarm`, `emergency`) and optional executable hooks.
+- Emits Man Overboard (`MOB`) emergency notifications at `notifications.mob.<name>` (`state: emergency`, `method: ["visual", "sound"]`) by default when the per-device **MOB** checkbox is enabled in the Web UI, or falls back to `notifications.bleTracker.<id>` with configurable severity (`none`, `normal`, `warn`, `alert`, `alarm`, `emergency`) when unchecked, plus optional executable hooks.
 - Supports global defaults and per-identifier overrides (`identifierOverrides`) in Signal K Plugin Config.
 
 ## Installation
