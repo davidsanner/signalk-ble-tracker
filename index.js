@@ -198,7 +198,7 @@ module.exports = function (app) {
       ? {
           state,
           method: state === 'normal' ? [] : ['visual', 'sound'],
-          message: isMob ? `MOB: Signal lost: ${label}` : `Signal lost: ${label}`
+          message: isMob ? `Man Overboard: ${label}` : `Signal lost: ${label}`
         }
       : {
           state: 'normal',
