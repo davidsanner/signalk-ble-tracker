@@ -19,7 +19,7 @@
     "appIcon": "icon.svg",
     "recommends": [
       "signalk-notification-player",
-      "signalk-node-red"
+      "@signalk/signalk-node-red"
     ]
   },
   "license": "MIT",
