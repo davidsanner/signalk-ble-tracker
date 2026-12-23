@@ -17,7 +17,7 @@ function createMockApp(dataDir) {
     getDataDirPath: () => dataDir,
     getSelfPath: (p) =>
       p === 'navigation.position'
-        ? { value: { latitude: 37.8044, longitude: -122.2712 } }
+        ? { value: { latitude: 37.8044, longitude: -120.2712 } }
         : null,
     handleMessage: (_pluginId, delta) => messages.push(delta),
     setPluginStatus: (msg) => { status = msg },
@@ -94,7 +94,7 @@ test('constructor returns valid plugin object and activates with schema defaults
     assert.equal(followRes.payload.events.at(-1).event, 'followed')
     assert.deepEqual(followRes.payload.firstWatchedPosition, {
       latitude: 37.8044,
-      longitude: -122.2712
+      longitude: -120.2712
     })
 
     mock.emitAdv({
@@ -112,7 +112,7 @@ test('constructor returns valid plugin object and activates with schema defaults
     const saved = JSON.parse(fs.readFileSync(path.join(tmpDir, 'roster.json'), 'utf8'))
     assert.deepEqual(saved['AA:BB:CC:DD:EE:FF'].lastShutdownPosition, {
       latitude: 37.8044,
-      longitude: -122.2712
+      longitude: -120.2712
     })
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true })
@@ -202,6 +202,7 @@ test('emits MOB emergency alert by default and bleTracker alert when MOB is unch
     const mobLost = mock.messages[0].updates[0].values[0]
     assert.equal(mobLost.path, 'notifications.mob.crew_member')
     assert.equal(mobLost.value.state, 'emergency')
+    assert.deepEqual(mobLost.value.position, { latitude: 37.8044, longitude: -120.2712 })
 
     mock.emitAdv({
       mac: 'AA:BB:CC:DD:EE:FF',

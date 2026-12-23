@@ -188,12 +188,14 @@ module.exports = function (app) {
       : `notifications.bleTracker.${slug(e.id)}`
   }
 
-  function emitNotif(e, missing, pathOverride) {
+  function emitNotif(e, missing, pathOverride, posOverride) {
     const isMob = e.mobAlert !== false
     const cfg = effectiveConfig(e)
     const state = isMob ? 'emergency' : cfg.notificationState
     if (missing && !isMob && state === 'none') return
     const label = e.name || e.mac || e.id
+    const rt = getRt(e)
+    const pos = posOverride !== undefined ? posOverride : (missing ? (rt.lastPosition || getPosition()) : getPosition())
     const val = missing
       ? {
           state,
@@ -205,6 +207,7 @@ module.exports = function (app) {
           method: [],
           message: `Signal acquired: ${label}`
         }
+    if (pos) val.position = pos
     app.handleMessage(PLUGIN_ID, {
       context: `vessels.${app.selfId}`,
       updates: [
@@ -288,9 +291,10 @@ module.exports = function (app) {
         const cfg = effectiveConfig(e)
         if (now - rt.lastSeen > cfg.timeoutSec * 1000) {
           rt.missing = true
-          recordEvent(e, 'signal-lost', rt.lastPosition || getPosition(), now)
+          const lostPos = rt.lastPosition || getPosition()
+          recordEvent(e, 'signal-lost', lostPos, now)
           saveRoster()
-          emitNotif(e, true)
+          emitNotif(e, true, undefined, lostPos)
           runHook(cfg.onMissingCmd, e, 'missing')
         }
       }
