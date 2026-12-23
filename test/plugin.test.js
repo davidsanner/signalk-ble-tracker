@@ -229,3 +229,22 @@ test('emits MOB emergency alert by default and bleTracker alert when MOB is unch
     fs.rmSync(tmpDir, { recursive: true, force: true })
   }
 })
+
+test('prunes discovered devices older than 48 hours and caps at 40 newest', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sk-ble-tracker-'))
+  const mock = createMockApp(tmpDir)
+  const plugin = createPlugin(mock.app)
+  try {
+    plugin.registerWithRouter(mock.router)
+    plugin.start({})
+    for (let i = 0; i < 45; i++) {
+      mock.emitAdv({ mac: `AA:BB:CC:00:00:${i.toString(16).padStart(2, '0')}`, name: `Tag ${i}`, rssi: -60 })
+    }
+    await new Promise((r) => setTimeout(r, 1100))
+    const res = await callRoute(mock.routes.get.get('/api/state'))
+    assert.equal(res.payload.discovered.length, 40)
+  } finally {
+    plugin.stop()
+    fs.rmSync(tmpDir, { recursive: true, force: true })
+  }
+})

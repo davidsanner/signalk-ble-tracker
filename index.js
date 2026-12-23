@@ -298,6 +298,15 @@ module.exports = function (app) {
           runHook(cfg.onMissingCmd, e, 'missing')
         }
       }
+
+      const cutoff48h = now - 48 * 60 * 60 * 1000
+      const savedMacsSweep = new Set(Object.values(roster).map((e) => e.mac).filter(Boolean))
+      const liveDisc = sortDiscovered(Array.from(liveSeen.values()).filter((d) => !savedMacsSweep.has(d.mac)))
+      liveDisc.forEach((d, i) => {
+        if (i >= 40 || (d.lastSeen && d.lastSeen < cutoff48h)) {
+          liveSeen.delete(d.mac)
+        }
+      })
     } catch (err) {
       if (typeof app.error === 'function') app.error(`sweep error: ${err.message}`)
     }
@@ -406,9 +415,10 @@ module.exports = function (app) {
           effectiveTimeoutSec: effectiveConfig(e).timeoutSec,
           runtime: getRt(e)
         }))
+        const cutoff48h = Date.now() - 48 * 60 * 60 * 1000
         const discovered = sortDiscovered(
-          Array.from(liveSeen.values()).filter((d) => !savedMacs.has(d.mac))
-        )
+          Array.from(liveSeen.values()).filter((d) => !savedMacs.has(d.mac) && (!d.lastSeen || d.lastSeen >= cutoff48h))
+        ).slice(0, 40)
         res.json({ tags, discovered })
       })
 

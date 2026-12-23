@@ -13,6 +13,7 @@ Uses the Signal K v2 BLE Manager API (`app.bleApi.onAdvertisement` and `app.bleA
 3. Click **Save** and restart Signal K Server if prompted.
 
 ## Features
+- Automatically prunes unmanaged discovered devices older than 48 hours and caps the list at the 40 most recently seen
 
 - Shares the merged advertisement stream from local adapters and remote BLE gateways registered with Signal K.
 - Tracks devices by static MAC address (`Watch MAC`) or by advertisement manufacturer/service payload hex (`Watch Payload`) for rotating-MAC devices.
