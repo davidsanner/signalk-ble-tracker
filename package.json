@@ -16,6 +16,7 @@
     "signalk-category-hardware"
   ],
   "signalk": {
+    "displayName": "BLE-Tracker",
     "appIcon": "icon.svg",
     "recommends": [
       "signalk-notification-player",
